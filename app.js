@@ -30,12 +30,31 @@ const fields={title:'Title',summary:'Summary',exercise:'Actionable exercise',ass
 const lessonFields=['title','summary','exercise','assessment','status','record','notes','next'];
 const radarFields=['title','type','week','source','url','date','change','why','access','cost','deadline','confidence','status','idea','ideaStatus'];
 let filter='All',selectedWeek=week;
-const pages={lessons:['Digital Marketing Mastery','Every lesson in one place to practise and track your progress. New lessons arrive each Monday.'],radar:['Soft Wealth Radar','Track learning resources, service signals, online-income opportunities and risks for beginners in Nigeria.'],monday:['Monday brief','Review the evidence for the week and turn the strongest insight into content. Updated every Monday.']};
+const pages={lessons:['Digital Marketing Mastery','Every lesson in one place to practise and track your progress. New lessons arrive each Monday.'],radar:['Soft Wealth Radar','Track learning resources, service signals, online-income opportunities and risks for beginners in Nigeria.'],monday:['Monday brief','Review the evidence for the week and turn the strongest insight into content. Updated every Monday.'],ai:['Practical AI Mastery','Short, hands-on AI lessons every Monday, Wednesday and Friday. Tick each step as you go.']};
 const filters={lessons:['All','In progress','Completed','Missing information'],radar:['All','To review','Worth testing','Content ideas ready'],monday:['All','To review','Worth testing','Content ideas ready']};
-const view=()=>Object.hasOwn(pages,location.hash.slice(1))?location.hash.slice(1):'lessons';
+const view=()=>{const v=location.hash.slice(1).split('/')[0];return Object.hasOwn(pages,v)?v:'lessons'};
 const link=(row)=>/^https?:\/\//i.test(row.url||'')?'<a target="_blank" rel="noopener" href="'+h(row.url)+'">'+h(row.source||'Open source')+'</a>':h(row.source||'Unknown');
 function detail(row,keys){return '<dl>'+keys.map(k=>'<dt>'+fields[k]+'</dt><dd>'+(k==='source'?link(row):h(row[k]||(k==='notes'?'No notes yet':'Unknown')))+'</dd>').join('')+'</dl>'}
+// Practical AI Mastery: lesson list plus one open lesson. Step ticks live in their own browser key.
+const AI=window.AI_LESSONS||[], aiKey='sandra-ai-steps-v1';
+let aiTicks={};
+try{aiTicks=JSON.parse(localStorage.getItem(aiKey))||{}}catch{aiTicks={}}
+const aiTag=l=>l.practice?l.tag:String(l.n).padStart(2,'0');
+function renderAI(){
+ const main_=AI.filter(l=>!l.practice).sort((a,b)=>b.n-a.n), extra=AI.filter(l=>l.practice);
+ const latest=main_.find(l=>l.body)||AI[0];
+ const cur=AI.find(l=>l.id===location.hash.split('/')[1])||latest;
+ const item=l=>'<li><a href="#ai/'+h(l.id)+'"'+(l.id===cur.id?' aria-current="page"':'')+(l.body?'':' class="missing"')+'><span class="n">'+h(aiTag(l))+'</span><span>'+h(l.title||'Not added yet')+'</span></a></li>';
+ const eyebrow=cur.practice?'Extra practice '+cur.tag.slice(1):'Lesson '+cur.n;
+ const chips=[cur.date,cur.tool,cur.cost].filter(Boolean).map(t=>'<span class="pill">'+h(t)+'</span>').join('');
+ const body=cur.body?cur.body:'<p class="muted">This lesson\'s notes haven\'t been added yet. Paste it in your AI lessons thread and it will be added here.</p>'+(cur.status==='done'?'<p><span class="pill">Exercise completed</span></p>':'');
+ main.innerHTML='<section class="hero"><p class="eyebrow">AI Learning Space</p><h1>'+pages.ai[0]+'</h1><p class="muted">'+pages.ai[1]+'</p></section>'+
+ '<div class="ai"><nav class="ai-index" aria-label="AI lessons"><h2>Lessons</h2><ol>'+main_.map(item).join('')+'<li class="group">Extra practice</li>'+extra.map(item).join('')+'</ol></nav>'+
+ '<article class="ai-lesson"><p class="eyebrow">'+h(eyebrow)+'</p><h2 class="ai-title">'+h(cur.title||'Not added yet')+'</h2><div>'+chips+'</div>'+body+'</article></div>';
+ main.querySelectorAll('.steps input').forEach(cb=>{if(aiTicks[cb.id]){cb.checked=true;cb.closest('li').classList.add('done')}});
+}
 function render(){
+ if(view()==='ai'){document.querySelectorAll('nav a').forEach(a=>{const on=a.hash==='#ai';a.classList.toggle('active',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});renderAI();return}
  const page=view(), isLesson=page==='lessons', rows=state[isLesson?'lessons':'radar'];
  const missing=r=>r.status==='Unverified'||/missing|incomplete/i.test(r.record)||!r.summary||!r.exercise||!r.assessment;
  const weeks=[...new Set([week,...rows.map(r=>r.week).filter(Boolean)])].sort().reverse();
@@ -67,7 +86,9 @@ function edit(id){
  };
  dialog.showModal();
 }
-main.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.filter){filter=b.dataset.filter;render();[...main.querySelectorAll('[data-filter]')].find(x=>x.dataset.filter===filter)?.focus()}if(b.dataset.edit)edit(b.dataset.edit)});
-main.addEventListener('change',e=>{if(e.target.id==='weeks'){selectedWeek=e.target.value;render();document.querySelector('#weeks').focus()}});
-window.addEventListener('hashchange',()=>{filter='All';render()});
+main.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.hasAttribute('data-copy')){const pre=b.nextElementSibling,ok=()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1500)},fb=()=>{const r=document.createRange();r.selectNodeContents(pre);const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Text selected: copy it'};try{navigator.clipboard.writeText(pre.textContent).then(ok,fb)}catch{fb()}return}if(b.dataset.filter){filter=b.dataset.filter;render();[...main.querySelectorAll('[data-filter]')].find(x=>x.dataset.filter===filter)?.focus()}if(b.dataset.edit)edit(b.dataset.edit)});
+main.addEventListener('change',e=>{
+ if(e.target.matches('.steps input')){aiTicks[e.target.id]=e.target.checked;e.target.closest('li').classList.toggle('done',e.target.checked);try{localStorage.setItem(aiKey,JSON.stringify(aiTicks))}catch{}return}if(e.target.id==='weeks'){selectedWeek=e.target.value;render();document.querySelector('#weeks').focus()}});
+window.addEventListener('hashchange',()=>{filter='All';render();if(view()==='ai')window.scrollTo(0,0)});
 render();
